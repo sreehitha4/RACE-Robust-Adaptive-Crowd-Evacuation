@@ -20,7 +20,9 @@ class PedestrianAgent:
     age_group: str = "adult"
     mobility_profile: str = "standard"
     emotional_state: str = "calm"
-    profile_color: str = "#F6E7CF"
+    sensory_profile: str = "typical"
+    visual_category: str = "normal"
+    profile_color: str = "#FFFFFF"
     desired_speed: float = 1.15
     relaxation_time: float = 0.5
     personal_space: float = 0.75
@@ -45,8 +47,12 @@ class PedestrianAgent:
             "radius": float(self.radius), "state": self.state, "goal_exit_id": self.goal_exit_id,
             "trajectory_history": [p.tolist() for p in self.trajectory_history],
             "predicted_trajectory": self.predicted_trajectory.tolist() if self.predicted_trajectory is not None else [],
-            "age_group": self.age_group, "mobility_profile": self.mobility_profile,
-            "emotional_state": self.emotional_state, "profile_color": self.profile_color,
+            "age_group": self.age_group,
+            "mobility_profile": self.mobility_profile,
+            "emotional_state": self.emotional_state,
+            "sensory_profile": self.sensory_profile,
+            "visual_category": self.visual_category,
+            "profile_color": self.profile_color,
             "desired_speed": float(self.desired_speed), "personal_space": float(self.personal_space),
             "sfm_active": bool(self.sfm_active),
             "sfm_force": self.sfm_force.tolist(), "sfm_force_magnitude": float(self.sfm_force_magnitude),

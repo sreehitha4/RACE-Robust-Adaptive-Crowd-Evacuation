@@ -166,6 +166,8 @@ class CrowdSimulation:
                 age_group=profile["age_group"],
                 mobility_profile=profile["mobility_profile"],
                 emotional_state=profile["emotional_state"],
+                sensory_profile=profile["sensory_profile"],
+                visual_category=profile["visual_category"],
                 profile_color=profile["color"],
                 desired_speed=profile["speed"] * self.config.preferred_speed,
                 relaxation_time=profile["tau"],
@@ -192,25 +194,43 @@ class CrowdSimulation:
     def _sample_profile(self):
         """Seeded prototype profile priors; not calibrated demographic statistics."""
         r = self.rng.random()
-        if r < 0.62:
-            age, mobility, emotion, color = "adult", "standard", "calm", "#F6E7CF"
-            speed, tau, space = self.rng.uniform(0.90, 1.15), 0.50, 0.75
-        elif r < 0.74:
-            age, mobility, emotion, color = "elderly", "standard", "calm", "#F05252"
-            speed, tau, space = self.rng.uniform(0.55, 0.78), 0.75, 0.95
-        elif r < 0.84:
-            age, mobility, emotion, color = "child", "standard", "distressed", "#F5D547"
-            speed, tau, space = self.rng.uniform(0.65, 0.95), 0.40, 0.80
-        elif r < 0.93:
-            age, mobility, emotion, color = "adult", "mobility_aid", "calm", "#55A7F7"
-            speed, tau, space = self.rng.uniform(0.35, 0.58), 0.90, 1.05
-        else:
-            age, mobility, emotion, color = "adult", "standard", "distressed", "#F39A38"
-            speed, tau, space = self.rng.uniform(0.75, 1.05), 0.35, 0.90
-        return {"age_group": age, "mobility_profile": mobility,
-                "emotional_state": emotion, "color": color,
-                "speed": speed, "tau": tau, "personal_space": space}
 
+        if r < 0.57:
+            category, age, mobility, emotion, sensory = "normal", "adult", "standard", "calm", "typical"
+            color = "#FFFFFF"
+            speed, tau, space = self.rng.uniform(0.90, 1.15), 0.50, 0.75
+        elif r < 0.69:
+            category, age, mobility, emotion, sensory = "elderly", "elderly", "standard", "calm", "typical"
+            color = "#FF0000"
+            speed, tau, space = self.rng.uniform(0.55, 0.78), 0.75, 0.95
+        elif r < 0.79:
+            category, age, mobility, emotion, sensory = "child", "child", "standard", "calm", "typical"
+            color = "#FFFF00"
+            speed, tau, space = self.rng.uniform(0.65, 0.95), 0.40, 0.80
+        elif r < 0.88:
+            category, age, mobility, emotion, sensory = "mobility_impaired", "adult", "mobility_aid", "calm", "typical"
+            color = "#0000FF"
+            speed, tau, space = self.rng.uniform(0.35, 0.58), 0.90, 1.05
+        elif r < 0.95:
+            category, age, mobility, emotion, sensory = "distressed", "adult", "standard", "distressed", "typical"
+            color = "#FFA500"
+            speed, tau, space = self.rng.uniform(0.75, 1.05), 0.35, 0.90
+        else:
+            category, age, mobility, emotion, sensory = "sensory_impaired", "adult", "standard", "calm", "impaired"
+            color = "#008000"
+            speed, tau, space = self.rng.uniform(0.65, 0.90), 0.65, 0.95
+
+        return {
+            "age_group": age,
+            "mobility_profile": mobility,
+            "emotional_state": emotion,
+            "sensory_profile": sensory,
+            "visual_category": category,
+            "color": color,
+            "speed": speed,
+            "tau": tau,
+            "personal_space": space,
+        }
     # --------------------------------------------------
     # RESET
     # --------------------------------------------------

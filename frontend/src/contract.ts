@@ -22,6 +22,19 @@ export interface Agent {
   vy: number;
   state: string; // "walking" | "waiting" | "evacuated" are styled; anything else is drawn neutral
   predicted?: Point[]; // future positions from the trajectory model, nearest first
+  age_group?: string;
+  mobility_profile?: string;
+  emotional_state?: string;
+  sensory_profile?: string;
+  visual_category?: string;
+  profile_color?: string;
+  desired_speed?: number;
+  personal_space?: number;
+  sfm_active?: boolean;
+  sfm_force?: Point;
+  sfm_force_magnitude?: number;
+  nearest_neighbor_distance?: number | null;
+  collision_contact?: boolean;
 }
 
 /** One simulation update. Streamed at ~10 Hz while running. */

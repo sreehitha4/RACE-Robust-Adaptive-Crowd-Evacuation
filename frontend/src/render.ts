@@ -128,7 +128,6 @@ export function draw(
   agents: Agent[],
   layers: Layers,
   selected: Agent["id"] | null,
-  drawAgentBodies = true,
 ): View | null {
   ctx.fillStyle = COLORS.bg;
   ctx.fillRect(0, 0, w, h);
@@ -258,9 +257,44 @@ export function draw(
 
   const r = Math.max(3, 0.25 * s);
   ctx.lineCap = "round";
-  if (drawAgentBodies) for (const a of agents) {
+  for (const a of agents) {
     const [x, y] = toScreen(v, a.x, a.y);
-    const color = stateColor(a.state);
+    const category = a.visual_category ?? "normal";
+    const styles: Record<string, { fill: string; outline: string }> = {
+      normal: { fill: "#FFFFFF", outline: "#333333" },
+      elderly: { fill: "#FF0000", outline: "#990000" },
+      child: { fill: "#FFFF00", outline: "#CCCC00" },
+      mobility_impaired: { fill: "#0000FF", outline: "#000099" },
+      distressed: { fill: "#FFA500", outline: "#CC8400" },
+      sensory_impaired: { fill: "#008000", outline: "#004D00" },
+    };
+    const style = styles[category] ?? styles.normal;
+    const color = a.profile_color ?? style.fill;
+    const outline = style.outline;
+    if (a.sfm_active) {
+      ctx.strokeStyle = "#B66CFF";
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      ctx.arc(x, y, r * 2.0, 0, Math.PI * 2);
+      ctx.stroke();
+      if (a.sfm_force && Math.hypot(a.sfm_force[0], a.sfm_force[1]) > 0.01) {
+        const scale = Math.min(0.65, Math.hypot(a.sfm_force[0], a.sfm_force[1]) * 0.08);
+        const [tx, ty] = toScreen(v, a.x + a.sfm_force[0] * scale, a.y + a.sfm_force[1] * scale);
+        ctx.strokeStyle = "rgba(182,108,255,0.78)";
+        ctx.lineWidth = 1.4;
+        ctx.beginPath();
+        ctx.moveTo(x, y);
+        ctx.lineTo(tx, ty);
+        ctx.stroke();
+      }
+    }
+    if (a.collision_contact) {
+      ctx.strokeStyle = "#FF3B30";
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.arc(x, y, r * 2.55, 0, Math.PI * 2);
+      ctx.stroke();
+    }
     if (a.state === "waiting") {
       // soft halo makes jams readable at a glance
       ctx.fillStyle = "rgba(255, 90, 54, 0.16)";
@@ -268,16 +302,22 @@ export function draw(
       ctx.arc(x, y, r * 2.4, 0, Math.PI * 2);
       ctx.fill();
     }
+    // Draw pedestrian body.
     ctx.fillStyle = color;
     ctx.beginPath();
     ctx.arc(x, y, r, 0, Math.PI * 2);
     ctx.fill();
+
+    // Draw category-specific dark outline.
+    ctx.strokeStyle = outline;
+    ctx.lineWidth = Math.max(1, r * 0.35);
+    ctx.stroke();
     // heading notch just outside the body, pointing along the velocity
     const speed = Math.hypot(a.vx, a.vy);
     if (speed > 0.05) {
       const ux = a.vx / speed;
       const uy = -a.vy / speed;
-      ctx.strokeStyle = color;
+      ctx.strokeStyle = outline;
       ctx.lineWidth = Math.max(1.2, r * 0.45);
       ctx.beginPath();
       ctx.moveTo(x + ux * r * 1.35, y + uy * r * 1.35);
