@@ -71,7 +71,12 @@ class StateExporter:
 
             "status": simulation.status,
 
-            "ml_enabled": simulation.ml.enabled
+            "ml_enabled": simulation.ml.enabled,
+            "sfm_enabled": True,
+            "profile_counts": {
+                key: sum(1 for a in simulation.agents if a.age_group == key or a.mobility_profile == key)
+                for key in ("adult", "elderly", "child", "mobility_aid")
+            }
         }
 
     @classmethod

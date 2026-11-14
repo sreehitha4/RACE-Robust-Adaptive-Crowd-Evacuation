@@ -23,6 +23,11 @@ class SimulationConfig:
     use_ml: bool = True
     checkpoint_path: str = "ml/models/trajectory_lstm_best.pth"
     prediction_refresh_seconds: float = 0.4
+    sfm_strength: float = 2.0
+    sfm_range: float = 0.35
+    sfm_interaction_range: float = 2.0
+    sfm_visual_threshold: float = 0.15
+    spatial_cell_size: float = 1.5
 
     @classmethod
     def from_json(cls, path):
@@ -39,3 +44,6 @@ class SimulationConfig:
             raise ValueError("Agent count and radius must be positive.")
         if abs(self.goal_weight + self.prediction_weight - 1.0) > 1e-6:
             raise ValueError("goal_weight + prediction_weight must equal 1.0")
+        if min(self.sfm_strength, self.sfm_range, self.sfm_interaction_range,
+               self.spatial_cell_size) <= 0 or self.sfm_visual_threshold < 0:
+            raise ValueError("SFM and spatial-index parameters must be positive")

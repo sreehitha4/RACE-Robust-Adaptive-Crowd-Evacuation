@@ -1,81 +1,123 @@
-"""Point quadtree for local-neighbour queries in dense pedestrian simulations."""
-from dataclasses import dataclass, field
+"""Spatial indexes used by RACE.
 
-@dataclass
-class _Node:
-    x: float
-    y: float
-    half: float
-    capacity: int = 12
-    depth: int = 0
-    points: list = field(default_factory=list)
-    children: list | None = None
+SpatialHash is the primary index used by the SFM simulation.  QuadTree is
+kept as a backwards-compatible adapter for older tests and callers that
+imported the previous public class name.
+"""
+from collections import defaultdict
+import math
 
-    def contains(self, x, y):
-        return self.x-self.half <= x <= self.x+self.half and self.y-self.half <= y <= self.y+self.half
+
+class SpatialHash:
+    """Uniform spatial hash for efficient local pedestrian queries."""
+
+    def __init__(self, cell_size=1.5):
+        self.cell_size = max(float(cell_size), 1e-6)
+        self._cells = defaultdict(list)
+
+    @staticmethod
+    def _position(item):
+        """Return an item's (x, y), accepting agents or coordinate pairs."""
+        if hasattr(item, "position"):
+            pos = item.position
+        else:
+            pos = item
+        return float(pos[0]), float(pos[1])
+
+    def _key(self, x, y):
+        return (
+            math.floor(float(x) / self.cell_size),
+            math.floor(float(y) / self.cell_size),
+        )
+
+    def clear(self):
+        self._cells.clear()
+
+    def rebuild(self, agents):
+        self.clear()
+        for agent in agents:
+            if getattr(agent, "state", None) == "evacuated":
+                continue
+            x, y = self._position(agent)
+            self._cells[self._key(x, y)].append(agent)
 
     def insert(self, item):
-        x, y = float(item.position[0]), float(item.position[1])
-        if not self.contains(x, y):
-            return False
-        if self.children is None and (len(self.points) < self.capacity or self.depth >= 16):
-            self.points.append(item)
-            return True
-        if self.children is None:
-            self._split()
-            old, self.points = self.points, []
-            for point in old:
-                self._insert_child(point)
-        return self._insert_child(item)
+        """Insert one agent or coordinate pair."""
+        x, y = self._position(item)
+        self._cells[self._key(x, y)].append(item)
+        return True
 
-    def _split(self):
-        h = self.half / 2
-        self.children = [
-            _Node(self.x-h, self.y-h, h, self.capacity, self.depth+1),
-            _Node(self.x+h, self.y-h, h, self.capacity, self.depth+1),
-            _Node(self.x-h, self.y+h, h, self.capacity, self.depth+1),
-            _Node(self.x+h, self.y+h, h, self.capacity, self.depth+1),
-        ]
+    def query_radius(self, x, y=None, radius=None):
+        """Return only items whose positions are within the exact radius.
 
-    def _insert_child(self, item):
-        for child in self.children:
-            if child.insert(item):
-                return True
-        return False
+        Supports query_radius(x, y, radius) and
+        query_radius((x, y), radius).
+        """
+        if radius is None:
+            if y is None:
+                raise TypeError("query_radius requires x, y and radius")
+            point, radius = x, y
+            x, y = point[0], point[1]
 
-    def query(self, x, y, radius, out):
-        if x+radius < self.x-self.half or x-radius > self.x+self.half or y+radius < self.y-self.half or y-radius > self.y+self.half:
-            return
-        if self.children is None:
-            r2 = radius*radius
-            for item in self.points:
-                dx, dy = float(item.position[0])-x, float(item.position[1])-y
-                if dx*dx+dy*dy <= r2:
-                    out.append(item)
-        else:
-            for child in self.children:
-                child.query(x, y, radius, out)
-
-class QuadTree:
-    def __init__(self, items=(), bounds=None, capacity=12):
-        items = list(items)
-        if bounds is None:
-            if items:
-                xs = [float(a.position[0]) for a in items]
-                ys = [float(a.position[1]) for a in items]
-                cx, cy = (min(xs)+max(xs))/2, (min(ys)+max(ys))/2
-                half = max(max(xs)-min(xs), max(ys)-min(ys), 1.0)/2 + 1e-6
-            else:
-                cx = cy = 0.0; half = 1.0
-        else:
-            min_x, min_y, max_x, max_y = bounds
-            cx, cy = (min_x+max_x)/2, (min_y+max_y)/2
-            half = max(max_x-min_x, max_y-min_y)/2 + 1e-6
-        self.root = _Node(cx, cy, half, capacity)
-        for item in items:
-            self.root.insert(item)
-
-    def query_radius(self, x, y, radius):
+        x, y, radius = float(x), float(y), max(0.0, float(radius))
+        radius_sq = radius * radius
+        candidates = self.query(x, y, radius)
         found = []
-        self.root.query(float(x), float(y), max(0.0, float(radius)), found)
+        for item in candidates:
+            px, py = self._position(item)
+            if (px - x) ** 2 + (py - y) ** 2 <= radius_sq:
+                found.append(item)
         return found
+
+    def query(self, x, y=None, radius=None):
+        """Return candidates near (x, y).
+
+        Supports query(x, y, radius) and query((x, y), radius) forms.
+        Results are candidates from intersecting cells; callers needing an
+        exact circular radius should apply their own distance check.
+        """
+        if radius is None:
+            # query((x, y), radius)
+            if y is None:
+                raise TypeError("query requires x, y and radius")
+            point, radius = x, y
+            x, y = point[0], point[1]
+        cx, cy = self._key(x, y)
+        span = int(math.ceil(float(radius) / self.cell_size))
+        found = []
+        for ix in range(cx - span, cx + span + 1):
+            for iy in range(cy - span, cy + span + 1):
+                found.extend(self._cells.get((ix, iy), ()))
+        return found
+
+
+class QuadTree(SpatialHash):
+    """Compatibility name for older RACE callers.
+
+    The current simulation uses SpatialHash. This adapter preserves the
+    commonly used QuadTree operations (clear, insert, rebuild, query) while
+    routing them through the same uniform-grid implementation.
+    """
+
+    def __init__(self, *args, **kwargs):
+        # Older versions may pass a boundary and capacity. Those parameters
+        # are accepted for compatibility; cell_size controls this index.
+        cell_size = kwargs.pop("cell_size", 1.5)
+        if kwargs:
+            # Ignore legacy tuning arguments such as capacity/max_depth.
+            kwargs.clear()
+        initial_items = None
+        if args:
+            # Numeric first argument is a cell size; an iterable is the
+            # legacy initial-agent collection (e.g. QuadTree(agents, bounds=...)).
+            if isinstance(args[0], (int, float)):
+                cell_size = args[0]
+            else:
+                initial_items = args[0]
+        super().__init__(cell_size=cell_size)
+        if initial_items is not None:
+            self.rebuild(initial_items)
+
+    def query_range(self, x, y=None, radius=None):
+        """Alias for query, retained for older call sites."""
+        return self.query(x, y, radius)

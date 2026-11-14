@@ -10,6 +10,7 @@ from .ml_integration import MLTrajectoryAdapter
 from .movement import MovementController
 from .obstacle import ObstacleHandler
 from .statistics import EvacuationStatistics
+from .spatial_index import SpatialHash
 from .trajectory import TrajectoryManager
 
 
@@ -48,8 +49,12 @@ class CrowdSimulation:
 
         self.collision = CollisionAvoidance(
             self.config.separation_distance,
-            self.config.separation_weight
+            self.config.separation_weight,
+            social_strength=self.config.sfm_strength,
+            social_range=self.config.sfm_range,
+            interaction_range=self.config.sfm_interaction_range
         )
+        self.spatial_index = SpatialHash(self.config.spatial_cell_size)
 
         self.obstacles = ObstacleHandler(
             self.environment,
@@ -60,7 +65,8 @@ class CrowdSimulation:
             self.config,
             self.environment,
             self.collision,
-            self.obstacles
+            self.obstacles,
+            self.spatial_index
         )
 
         self.rng = np.random.default_rng(
@@ -149,11 +155,21 @@ class CrowdSimulation:
                 else exit_obj
             )
 
+            # Seeded profile sampling makes each run reproducible while allowing
+            # the population composition to vary naturally between seeds.
+            profile = self._sample_profile()
             agent = PedestrianAgent(
                 len(agents) + 1,
                 np.array([x, y]),
                 goal.id,
-                self.config.agent_radius
+                self.config.agent_radius,
+                age_group=profile["age_group"],
+                mobility_profile=profile["mobility_profile"],
+                emotional_state=profile["emotional_state"],
+                profile_color=profile["color"],
+                desired_speed=profile["speed"] * self.config.preferred_speed,
+                relaxation_time=profile["tau"],
+                personal_space=profile["personal_space"]
             )
 
             agent.navigation_path = self.environment.find_path(
@@ -172,6 +188,28 @@ class CrowdSimulation:
             )
 
         return agents
+
+    def _sample_profile(self):
+        """Seeded prototype profile priors; not calibrated demographic statistics."""
+        r = self.rng.random()
+        if r < 0.62:
+            age, mobility, emotion, color = "adult", "standard", "calm", "#F6E7CF"
+            speed, tau, space = self.rng.uniform(0.90, 1.15), 0.50, 0.75
+        elif r < 0.74:
+            age, mobility, emotion, color = "elderly", "standard", "calm", "#F05252"
+            speed, tau, space = self.rng.uniform(0.55, 0.78), 0.75, 0.95
+        elif r < 0.84:
+            age, mobility, emotion, color = "child", "standard", "distressed", "#F5D547"
+            speed, tau, space = self.rng.uniform(0.65, 0.95), 0.40, 0.80
+        elif r < 0.93:
+            age, mobility, emotion, color = "adult", "mobility_aid", "calm", "#55A7F7"
+            speed, tau, space = self.rng.uniform(0.35, 0.58), 0.90, 1.05
+        else:
+            age, mobility, emotion, color = "adult", "standard", "distressed", "#F39A38"
+            speed, tau, space = self.rng.uniform(0.75, 1.05), 0.35, 0.90
+        return {"age_group": age, "mobility_profile": mobility,
+                "emotional_state": emotion, "color": color,
+                "speed": speed, "tau": tau, "personal_space": space}
 
     # --------------------------------------------------
     # RESET
@@ -276,10 +314,9 @@ class CrowdSimulation:
                 if agent.state != "evacuated"
             ]
 
-            # Use the same pre-update snapshot for all agents.
-
-            self.collision.prepare(active, bounds=(0.0, 0.0, self.environment.width, self.environment.height),
-                                   query_margin=2.0 * self.config.max_speed * self.config.dt)
+            # Build one spatial hash from the frame's active population.
+            # Local queries replace repeated full-population force checks.
+            self.spatial_index.rebuild(active)
 
             updates = [
                 (agent, agent.predicted_trajectory)
@@ -291,11 +328,12 @@ class CrowdSimulation:
                 if agent.state == "evacuated":
                     continue
 
+                nearby = self.spatial_index.query(
+                    agent.position[0], agent.position[1],
+                    self.config.sfm_interaction_range + self.config.spatial_cell_size
+                )
                 self.movement.update_agent(
-                    agent,
-                    active,
-                    self.config.dt,
-                    prediction
+                    agent, active, self.config.dt, prediction, neighbors=nearby
                 )
 
             # Advance simulation time.
