@@ -107,6 +107,9 @@ class CrowdSimulation:
 
         agents = []
         attempts = 0
+        # Allocate the requested mall mix with largest-remainder rounding so
+        # small simulations do not drift wildly from the configured scenario.
+        profiles = self._sample_profiles(count)
 
         while len(agents) < count and attempts < count * 500:
 
@@ -155,9 +158,9 @@ class CrowdSimulation:
                 else exit_obj
             )
 
-            # Seeded profile sampling makes each run reproducible while allowing
-            # the population composition to vary naturally between seeds.
-            profile = self._sample_profile()
+            # Category quotas are fixed by the configured mall scenario;
+            # individual speeds and within-category ordering remain seed-random.
+            profile = profiles[len(agents)]
             agent = PedestrianAgent(
                 len(agents) + 1,
                 np.array([x, y]),
@@ -169,7 +172,9 @@ class CrowdSimulation:
                 sensory_profile=profile["sensory_profile"],
                 visual_category=profile["visual_category"],
                 profile_color=profile["color"],
-                desired_speed=profile["speed"] * self.config.preferred_speed,
+                # Profile speeds are already absolute horizontal speeds in m/s.
+                # Do not multiply by the legacy global preferred_speed factor.
+                desired_speed=profile["speed"],
                 relaxation_time=profile["tau"],
                 personal_space=profile["personal_space"]
             )
@@ -191,30 +196,85 @@ class CrowdSimulation:
 
         return agents
 
-    def _sample_profile(self):
-        """Seeded prototype profile priors representing diverse crowd demographics."""
-        r = self.rng.random()
+    def _sample_profiles(self, count):
+        """Create an exact, seeded demographic mix for the configured scenario."""
+        weights = {
+            "normal": self.config.mall_adult_share,
+            "child": self.config.mall_child_share,
+            "elderly": self.config.mall_elderly_share,
+            "mobility_impaired": self.config.mall_mobility_share,
+        }
+        raw = {key: count * value for key, value in weights.items()}
+        counts = {key: int(np.floor(value)) for key, value in raw.items()}
+        remainder = count - sum(counts.values())
+        ranked = sorted(
+            weights,
+            key=lambda key: (raw[key] - counts[key], weights[key]),
+            reverse=True
+        )
+        for key in ranked[:remainder]:
+            counts[key] += 1
 
-        if r < 0.50:
-            # Normal humans (~50% of population)
-            category, age, mobility, emotion, sensory = "normal", "adult", "standard", "calm", "typical"
-            color = "#FFFFFF"
-            speed, tau, space = float(self.rng.uniform(0.95, 1.25)), 0.50, 0.75
-        elif r < 0.68:
-            # Old people / Elderly (~18% of population)
-            category, age, mobility, emotion, sensory = "elderly", "elderly", "standard", "calm", "typical"
-            color = "#FF4D4D"
-            speed, tau, space = float(self.rng.uniform(0.55, 0.78)), 0.75, 0.95
-        elif r < 0.84:
-            # Kids / Children (~16% of population)
-            category, age, mobility, emotion, sensory = "child", "child", "standard", "calm", "typical"
-            color = "#FFD166"
-            speed, tau, space = float(self.rng.uniform(0.65, 0.95)), 0.40, 0.80
+        categories = [
+            category
+            for category, category_count in counts.items()
+            for _ in range(category_count)
+        ]
+        self.rng.shuffle(categories)
+        return [self._sample_profile(category) for category in categories]
+
+    def _sample_truncated_normal(self, mean, sd, lower, upper):
+        """Sample a normal speed distribution while excluding nonphysical tails."""
+        for _ in range(100):
+            value = float(self.rng.normal(mean, sd))
+            if lower <= value <= upper:
+                return value
+        return float(np.clip(mean, lower, upper))
+
+    def _sample_profile(self, category=None):
+        """
+        Sample a shopping-mall occupant.
+
+        Composition shares are configurable scenario assumptions, not measured
+        universal mall demographics. Speed parameters are horizontal movement
+        values grounded in evacuation/pedestrian studies; actual speed emerges
+        from desired speed plus LSTM/SFM interactions and obstacle constraints.
+        """
+        if category is None:
+            category = self.rng.choice(
+                ["normal", "child", "elderly", "mobility_impaired"],
+                p=[
+                    self.config.mall_adult_share,
+                    self.config.mall_child_share,
+                    self.config.mall_elderly_share,
+                    self.config.mall_mobility_share,
+                ],
+            )
+
+        if category == "normal":
+            # BRE Table 51: non-disabled horizontal speed 1.30 +/- 0.21 m/s.
+            age, mobility, emotion, sensory = "adult", "standard", "calm", "typical"
+            speed = self._sample_truncated_normal(1.30, 0.21, 0.65, 1.85)
+            tau, space, color = 0.50, 0.75, "#FFFFFF"
+        elif category == "child":
+            # Yao et al. (2023): horizontal evacuation speed 0.87 +/- 0.22 m/s.
+            age, mobility, emotion, sensory = "child", "standard", "calm", "typical"
+            speed = self._sample_truncated_normal(0.87, 0.22, 0.25, 1.55)
+            tau, space, color = 0.55, 0.85, "#FFD166"
+        elif category == "elderly":
+            # BRE review: non-disabled adults >60 averaged 1.26 m/s.
+            # SD=0.25 is a modelling spread (the cited review reports a range,
+            # not an SD); lower tail allows slower older mall visitors.
+            age, mobility, emotion, sensory = "elderly", "standard", "calm", "typical"
+            speed = self._sample_truncated_normal(1.26, 0.25, 0.45, 1.85)
+            tau, space, color = 0.70, 0.95, "#FF4D4D"
+        elif category == "mobility_impaired":
+            # BRE Table 51: mobility impairment 0.93 +/- 0.29 m/s.
+            age, mobility, emotion, sensory = "adult", "mobility_aid", "calm", "typical"
+            speed = self._sample_truncated_normal(0.93, 0.29, 0.20, 1.65)
+            tau, space, color = 0.85, 1.05, "#3B82F6"
         else:
-            # Physically disabled (~16% of population)
-            category, age, mobility, emotion, sensory = "mobility_impaired", "adult", "mobility_aid", "calm", "typical"
-            color = "#3B82F6"
-            speed, tau, space = float(self.rng.uniform(0.35, 0.58)), 0.90, 1.05
+            raise ValueError(f"Unknown mall occupant category: {category}")
 
         return {
             "age_group": age,
@@ -227,7 +287,7 @@ class CrowdSimulation:
             "tau": tau,
             "personal_space": space,
         }
-    # --------------------------------------------------
+
     # RESET
     # --------------------------------------------------
 

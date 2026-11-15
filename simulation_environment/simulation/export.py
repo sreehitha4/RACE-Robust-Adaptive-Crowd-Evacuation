@@ -73,10 +73,19 @@ class StateExporter:
 
             "ml_enabled": simulation.ml.enabled,
             "sfm_enabled": True,
+            "scenario_profile": "shopping_mall",
             "profile_counts": {
-                key: sum(1 for a in simulation.agents if a.age_group == key or a.mobility_profile == key)
-                for key in ("adult", "elderly", "child", "mobility_aid")
-            }
+                key: sum(1 for a in simulation.agents if a.visual_category == key)
+                for key in ("normal", "child", "elderly", "mobility_impaired")
+            },
+            "profile_percentages": {
+                key: round(
+                    100.0 * sum(1 for a in simulation.agents if a.visual_category == key)
+                    / max(1, len(simulation.agents)),
+                    2,
+                )
+                for key in ("normal", "child", "elderly", "mobility_impaired")
+            },
         }
 
     @classmethod

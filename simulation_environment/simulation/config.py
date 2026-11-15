@@ -10,8 +10,16 @@ class SimulationConfig:
     sample_interval_seconds: float = 0.4
     agent_count: int = 24
     agent_radius: float = 0.22
+    # Legacy global speed multiplier retained for older config files. The
+    # calibrated mall profile now supplies absolute desired speeds in m/s.
     preferred_speed: float = 1.15
     max_speed: float = 1.6
+    # Shopping-mall scenario composition assumptions (not universal measured
+    # mall demographics). Override these in config JSON for sensitivity runs.
+    mall_adult_share: float = 0.70
+    mall_child_share: float = 0.12
+    mall_elderly_share: float = 0.10
+    mall_mobility_share: float = 0.08
     goal_weight: float = 0.72
     prediction_weight: float = 0.28
     separation_weight: float = 1.15
@@ -44,6 +52,16 @@ class SimulationConfig:
             raise ValueError("Agent count and radius must be positive.")
         if abs(self.goal_weight + self.prediction_weight - 1.0) > 1e-6:
             raise ValueError("goal_weight + prediction_weight must equal 1.0")
+        mall_shares = (
+            self.mall_adult_share,
+            self.mall_child_share,
+            self.mall_elderly_share,
+            self.mall_mobility_share,
+        )
+        if any(value < 0 or value > 1 for value in mall_shares):
+            raise ValueError("Mall population shares must be between 0 and 1")
+        if abs(sum(mall_shares) - 1.0) > 1e-6:
+            raise ValueError("Mall population shares must sum to 1.0")
         if min(self.sfm_strength, self.sfm_range, self.sfm_interaction_range,
                self.spatial_cell_size) <= 0 or self.sfm_visual_threshold < 0:
             raise ValueError("SFM and spatial-index parameters must be positive")
