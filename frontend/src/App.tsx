@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useReducer, useRef, useState } from "react";
 import type { Agent } from "./contract.ts";
-import { COLORS, stateColor, type Layers } from "./render.ts";
+import { COLORS, stateColor, CATEGORY_STYLES, type Layers } from "./render.ts";
 import { createLiveSource, WS_PATH } from "./sources/live.ts";
 import { createMockSource } from "./sources/mock.ts";
 import { createReplaySource, parseReplay, type Recording } from "./sources/replay.ts";
@@ -115,6 +115,23 @@ export function App() {
   const done = total > 0 && evacuated >= total;
   const phase = done ? "cleared" : running ? "running" : t > 0 ? "paused" : "ready";
 
+  const allAgents = f?.agents ?? [];
+  const demographicCounts = useMemo(() => {
+    const counts: Record<string, { total: number; remaining: number }> = {
+      normal: { total: 0, remaining: 0 },
+      elderly: { total: 0, remaining: 0 },
+      child: { total: 0, remaining: 0 },
+      mobility_impaired: { total: 0, remaining: 0 },
+    };
+    for (const a of allAgents) {
+      const cat = a.visual_category ?? "normal";
+      if (!counts[cat]) counts[cat] = { total: 0, remaining: 0 };
+      counts[cat].total += 1;
+      if (a.state !== "evacuated") counts[cat].remaining += 1;
+    }
+    return counts;
+  }, [allAgents]);
+
   return (
     <div className="app">
       <header className="top">
@@ -182,11 +199,32 @@ export function App() {
           )}
           {!env && <div className="empty">Waiting for the backend to send an environment on {WS_PATH}…</div>}
           <div className="legend">
-            <span><i className="swatch" style={{ background: COLORS.walking }} />Walking</span>
-            <span><i className="swatch halo" style={{ background: COLORS.waiting }} />Congested</span>
-            <span><i className="swatch exit" />Exit</span>
-            {layers.predictions && <span><i className="dash" />Forecast · {f?.prediction_model ?? "no model data"}</span>}
-            {layers.heatmap && <span className="ramp">0<i />3+ /m²</span>}
+            <div className="legend-section">
+              <span className="legend-label">Demographics:</span>
+              <span title="Normal Humans: Standard walking speed (0.95–1.25 m/s)">
+                <i className="swatch" style={{ background: "#FFFFFF", border: "1px solid #475569" }} />
+                Normal humans
+              </span>
+              <span title="Old People: Reduced speed (0.55–0.78 m/s), larger personal buffer">
+                <i className="swatch" style={{ background: "#FF4D4D" }} />
+                Old people
+              </span>
+              <span title="Kids: Moderate speed (0.65–0.95 m/s), compact personal space">
+                <i className="swatch" style={{ background: "#FFD166" }} />
+                Kids
+              </span>
+              <span title="Physically Disabled: Mobility aid users (0.35–0.58 m/s), wide clearance">
+                <i className="swatch" style={{ background: "#3B82F6" }} />
+                Physically disabled
+              </span>
+            </div>
+            <div className="legend-divider" />
+            <div className="legend-section">
+              <span><i className="swatch halo" style={{ background: COLORS.waiting }} />Congested</span>
+              <span><i className="swatch exit" />Exit</span>
+              {layers.predictions && <span><i className="dash" />Forecast · {f?.prediction_model ?? "no model data"}</span>}
+              {layers.heatmap && <span className="ramp">0<i />3+ /m²</span>}
+            </div>
           </div>
         </div>
       </main>
@@ -230,6 +268,34 @@ export function App() {
         </section>
 
         <section className="card">
+          <h3>Demographic crowd<span>live composition</span></h3>
+          <div className="demographics-list">
+            {[
+              { key: "normal", label: "Normal humans", color: "#FFFFFF", border: "#475569" },
+              { key: "elderly", label: "Old people", color: "#FF4D4D" },
+              { key: "child", label: "Kids", color: "#FFD166" },
+              { key: "mobility_impaired", label: "Physically disabled", color: "#3B82F6" },
+            ].map(({ key, label, color, border }) => {
+              const c = demographicCounts[key] ?? { total: 0, remaining: 0 };
+              const evac = c.total - c.remaining;
+              return (
+                <div key={key} className="demo-row">
+                  <div className="demo-name">
+                    <span className="demo-dot" style={{ background: color, border: border ? `1px solid ${border}` : "none" }} />
+                    <span>{label}</span>
+                  </div>
+                  <div className="demo-stat">
+                    <span className="demo-rem">{c.remaining} inside</span>
+                    <span className="demo-divider">/</span>
+                    <span className="demo-out">{evac} evacuated</span>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </section>
+
+        <section className="card">
           <h3>Evacuation curve<span>share evacuated over time</span></h3>
           <Curve series={store.series} total={total} t50={t50} t90={t90} />
         </section>
@@ -239,10 +305,25 @@ export function App() {
           {picked ? (
             <dl className="inspect">
               <div><dt>Agent</dt><dd>#{picked.id}</dd></div>
+              <div>
+                <dt>Category</dt>
+                <dd>
+                  <span
+                    className="category-badge"
+                    style={{
+                      background: CATEGORY_STYLES[picked.visual_category ?? "normal"]?.badgeBg ?? "rgba(255,255,255,0.15)",
+                      color: CATEGORY_STYLES[picked.visual_category ?? "normal"]?.badgeText ?? "#FFF",
+                      border: `1px solid ${CATEGORY_STYLES[picked.visual_category ?? "normal"]?.fill ?? "#FFF"}`,
+                    }}
+                  >
+                    ● {CATEGORY_STYLES[picked.visual_category ?? "normal"]?.label ?? "Normal humans"}
+                  </span>
+                </dd>
+              </div>
               <div><dt>State</dt><dd style={{ color: stateColor(picked.state) }}>{picked.state}</dd></div>
               <div><dt>Position</dt><dd>{picked.x.toFixed(2)}, {picked.y.toFixed(2)} m</dd></div>
-              <div><dt>Velocity</dt><dd>{picked.vx.toFixed(2)}, {picked.vy.toFixed(2)} m/s</dd></div>
-              <div><dt>Speed</dt><dd>{Math.hypot(picked.vx, picked.vy).toFixed(2)} m/s</dd></div>
+              <div><dt>Speed</dt><dd>{Math.hypot(picked.vx, picked.vy).toFixed(2)} m/s (target {picked.desired_speed?.toFixed(2) ?? "—"})</dd></div>
+              <div><dt>Personal space</dt><dd>{picked.personal_space ? `${picked.personal_space.toFixed(2)} m` : "—"}</dd></div>
               <div><dt>Forecast</dt><dd>{picked.predicted?.length ? `${picked.predicted.length} points` : "none"}</dd></div>
             </dl>
           ) : (

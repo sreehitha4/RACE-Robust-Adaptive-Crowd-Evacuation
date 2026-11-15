@@ -1,5 +1,14 @@
 import type { Agent } from "./contract.ts";
 import type { View } from "./render.ts";
+import { CATEGORY_STYLES } from "./render.ts";
+
+function hexToRgba(hex: string, alpha = 1): [number, number, number, number] {
+  let c = hex.replace("#", "");
+  if (c.length === 3) c = c.split("").map((x) => x + x).join("");
+  const num = parseInt(c, 16);
+  if (isNaN(num)) return [1, 1, 1, alpha];
+  return [((num >> 16) & 255) / 255, ((num >> 8) & 255) / 255, (num & 255) / 255, alpha];
+}
 
 /** WebGL2 instanced point-sprite renderer for agent bodies; Canvas retains map/trails/predictions. */
 export class WebGLAgentRenderer {
@@ -77,7 +86,18 @@ constructor(canvas: HTMLCanvasElement) {
       data[offset + 1] = view.oy + (view.height - agent.y) * view.scale;
       data[offset + 2] = radius * 2;
       const isSelected = agent.id === selected;
-      const rgba = isSelected ? [1, 0.48, 0.1, 1] : agent.state === "waiting" ? [1, 0.35, 0.21, 1] : agent.state === "walking" ? [0.965, 0.906, 0.812, 1] : [0.66, 0.61, 0.55, 1];
+      let rgba: [number, number, number, number];
+      if (isSelected) {
+        rgba = [1, 0.48, 0.1, 1];
+      } else if (agent.state === "waiting") {
+        rgba = [1, 0.35, 0.21, 1];
+      } else if (agent.profile_color) {
+        rgba = hexToRgba(agent.profile_color);
+      } else {
+        const cat = agent.visual_category ?? "normal";
+        const fill = CATEGORY_STYLES[cat]?.fill ?? "#FFFFFF";
+        rgba = hexToRgba(fill);
+      }
       data.set(rgba, offset + 3);
     });
     gl.useProgram(this.program);

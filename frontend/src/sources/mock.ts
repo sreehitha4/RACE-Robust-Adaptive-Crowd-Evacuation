@@ -173,8 +173,42 @@ export class MockSim {
       const k = cellOf(x, y);
       if (k < 0 || blocked[k] || distance[k] < 3 || !Number.isFinite(distance[k])) continue;
       if (this.agents.some((a) => Math.hypot(a.x - x, a.y - y) < 2.4 * RADIUS)) continue;
-      // preferred speeds around the commonly cited 1.34 m/s pedestrian mean
-      this.agents.push({ id: id++, x, y, vx: 0, vy: 0, state: "walking", speed: 1.0 + rand() * 0.7 });
+
+      const r = rand();
+      let visual_category = "normal";
+      let profile_color = "#FFFFFF";
+      let speed = 1.0 + rand() * 0.35;
+      let personal_space = 0.75;
+
+      if (r < 0.22) {
+        visual_category = "elderly";
+        profile_color = "#FF4D4D";
+        speed = 0.60 + rand() * 0.18;
+        personal_space = 0.95;
+      } else if (r < 0.44) {
+        visual_category = "child";
+        profile_color = "#FFD166";
+        speed = 0.70 + rand() * 0.25;
+        personal_space = 0.80;
+      } else if (r < 0.66) {
+        visual_category = "mobility_impaired";
+        profile_color = "#3B82F6";
+        speed = 0.40 + rand() * 0.18;
+        personal_space = 1.05;
+      }
+
+      this.agents.push({
+        id: id++,
+        x,
+        y,
+        vx: 0,
+        vy: 0,
+        state: "walking",
+        speed,
+        visual_category,
+        profile_color,
+        personal_space,
+      });
     }
     this.total = this.agents.length;
   }
@@ -265,8 +299,16 @@ export class MockSim {
       evacuated: this.evacuated,
       density: this.agents.length / walkableArea,
       prediction_model: "constant-velocity (mock)",
-      agents: this.agents.map(({ id, x, y, vx, vy, state }) => ({
-        id, x, y, vx, vy, state,
+      agents: this.agents.map(({ id, x, y, vx, vy, state, visual_category, profile_color, personal_space }) => ({
+        id,
+        x,
+        y,
+        vx,
+        vy,
+        state,
+        visual_category,
+        profile_color,
+        personal_space,
         // 12 steps x 0.4 s, the usual ETH-UCY prediction horizon
         predicted: Array.from({ length: 12 }, (_, s): Point => [x + vx * 0.4 * (s + 1), y + vy * 0.4 * (s + 1)]),
       })),

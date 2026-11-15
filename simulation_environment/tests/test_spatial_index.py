@@ -1,6 +1,11 @@
 import numpy as np
-from simulation_environment.simulation.agent import PedestrianAgent
-from simulation_environment.simulation.spatial_index import QuadTree
+
+try:
+    from simulation.agent import PedestrianAgent
+    from simulation.spatial_index import QuadTree
+except ImportError:
+    from simulation_environment.simulation.agent import PedestrianAgent
+    from simulation_environment.simulation.spatial_index import QuadTree
 
 
 def agent(identifier, x, y):

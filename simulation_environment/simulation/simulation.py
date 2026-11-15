@@ -192,33 +192,29 @@ class CrowdSimulation:
         return agents
 
     def _sample_profile(self):
-        """Seeded prototype profile priors; not calibrated demographic statistics."""
+        """Seeded prototype profile priors representing diverse crowd demographics."""
         r = self.rng.random()
 
-        if r < 0.57:
+        if r < 0.50:
+            # Normal humans (~50% of population)
             category, age, mobility, emotion, sensory = "normal", "adult", "standard", "calm", "typical"
             color = "#FFFFFF"
-            speed, tau, space = self.rng.uniform(0.90, 1.15), 0.50, 0.75
-        elif r < 0.69:
+            speed, tau, space = float(self.rng.uniform(0.95, 1.25)), 0.50, 0.75
+        elif r < 0.68:
+            # Old people / Elderly (~18% of population)
             category, age, mobility, emotion, sensory = "elderly", "elderly", "standard", "calm", "typical"
-            color = "#FF0000"
-            speed, tau, space = self.rng.uniform(0.55, 0.78), 0.75, 0.95
-        elif r < 0.79:
+            color = "#FF4D4D"
+            speed, tau, space = float(self.rng.uniform(0.55, 0.78)), 0.75, 0.95
+        elif r < 0.84:
+            # Kids / Children (~16% of population)
             category, age, mobility, emotion, sensory = "child", "child", "standard", "calm", "typical"
-            color = "#FFFF00"
-            speed, tau, space = self.rng.uniform(0.65, 0.95), 0.40, 0.80
-        elif r < 0.88:
-            category, age, mobility, emotion, sensory = "mobility_impaired", "adult", "mobility_aid", "calm", "typical"
-            color = "#0000FF"
-            speed, tau, space = self.rng.uniform(0.35, 0.58), 0.90, 1.05
-        elif r < 0.95:
-            category, age, mobility, emotion, sensory = "distressed", "adult", "standard", "distressed", "typical"
-            color = "#FFA500"
-            speed, tau, space = self.rng.uniform(0.75, 1.05), 0.35, 0.90
+            color = "#FFD166"
+            speed, tau, space = float(self.rng.uniform(0.65, 0.95)), 0.40, 0.80
         else:
-            category, age, mobility, emotion, sensory = "sensory_impaired", "adult", "standard", "calm", "impaired"
-            color = "#008000"
-            speed, tau, space = self.rng.uniform(0.65, 0.90), 0.65, 0.95
+            # Physically disabled (~16% of population)
+            category, age, mobility, emotion, sensory = "mobility_impaired", "adult", "mobility_aid", "calm", "typical"
+            color = "#3B82F6"
+            speed, tau, space = float(self.rng.uniform(0.35, 0.58)), 0.90, 1.05
 
         return {
             "age_group": age,

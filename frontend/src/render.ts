@@ -37,6 +37,73 @@ export const COLORS = {
 export const stateColor = (state: string) =>
   state === "walking" ? COLORS.walking : state === "waiting" ? COLORS.waiting : COLORS.other;
 
+export interface CategoryInfo {
+  key: string;
+  label: string;
+  fill: string;
+  outline: string;
+  badgeBg: string;
+  badgeText: string;
+  description: string;
+}
+
+export const CATEGORY_STYLES: Record<string, CategoryInfo> = {
+  normal: {
+    key: "normal",
+    label: "Normal humans",
+    fill: "#FFFFFF",
+    outline: "#475569",
+    badgeBg: "rgba(255, 255, 255, 0.15)",
+    badgeText: "#FFFFFF",
+    description: "Standard adult walking speed (0.95–1.25 m/s) and standard personal space",
+  },
+  elderly: {
+    key: "elderly",
+    label: "Old people",
+    fill: "#FF4D4D",
+    outline: "#991B1B",
+    badgeBg: "rgba(255, 77, 77, 0.2)",
+    badgeText: "#FF6B6B",
+    description: "Elderly pedestrians with slower pace (0.55–0.78 m/s) and larger safety buffer",
+  },
+  child: {
+    key: "child",
+    label: "Kids",
+    fill: "#FFD166",
+    outline: "#B45309",
+    badgeBg: "rgba(255, 209, 102, 0.2)",
+    badgeText: "#FFD166",
+    description: "Children with moderate speed (0.65–0.95 m/s) and compact personal space",
+  },
+  mobility_impaired: {
+    key: "mobility_impaired",
+    label: "Physically disabled",
+    fill: "#3B82F6",
+    outline: "#1D4ED8",
+    badgeBg: "rgba(59, 130, 246, 0.2)",
+    badgeText: "#60A5FA",
+    description: "Mobility-aid users with careful movement (0.35–0.58 m/s) and wide clearance",
+  },
+  distressed: {
+    key: "distressed",
+    label: "Distressed",
+    fill: "#FFA500",
+    outline: "#C2410C",
+    badgeBg: "rgba(255, 165, 0, 0.2)",
+    badgeText: "#FDBA74",
+    description: "Agitated pedestrians with erratic heading changes",
+  },
+  sensory_impaired: {
+    key: "sensory_impaired",
+    label: "Sensory impaired",
+    fill: "#10B981",
+    outline: "#047857",
+    badgeBg: "rgba(16, 185, 129, 0.2)",
+    badgeText: "#34D399",
+    description: "Reduced visual/auditory cues, relies closely on surrounding flow",
+  },
+};
+
 export function fitView(env: Environment, w: number, h: number): View {
   const pad = 36;
   const scale = Math.min((w - 2 * pad) / env.width, (h - 2 * pad) / env.height);
@@ -128,6 +195,7 @@ export function draw(
   agents: Agent[],
   layers: Layers,
   selected: Agent["id"] | null,
+  _drawAgents = true,
 ): View | null {
   ctx.fillStyle = COLORS.bg;
   ctx.fillRect(0, 0, w, h);
@@ -260,15 +328,7 @@ export function draw(
   for (const a of agents) {
     const [x, y] = toScreen(v, a.x, a.y);
     const category = a.visual_category ?? "normal";
-    const styles: Record<string, { fill: string; outline: string }> = {
-      normal: { fill: "#FFFFFF", outline: "#333333" },
-      elderly: { fill: "#FF0000", outline: "#990000" },
-      child: { fill: "#FFFF00", outline: "#CCCC00" },
-      mobility_impaired: { fill: "#0000FF", outline: "#000099" },
-      distressed: { fill: "#FFA500", outline: "#CC8400" },
-      sensory_impaired: { fill: "#008000", outline: "#004D00" },
-    };
-    const style = styles[category] ?? styles.normal;
+    const style = CATEGORY_STYLES[category] ?? CATEGORY_STYLES.normal;
     const color = a.profile_color ?? style.fill;
     const outline = style.outline;
     if (a.sfm_active) {
